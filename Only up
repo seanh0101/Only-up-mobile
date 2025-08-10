@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>Only Up – Mobile Web Game</title>
+<style>
+/* Styling */
+:root{--bg:#0b0f1a;--fg:#eef2ff;--ui:#101827aa;}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:sans-serif;-webkit-tap-highlight-color:transparent;}
+canvas{display:block;width:100%;height:100%;}
+.hud{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;padding:10px;pointer-events:none}
+.pill{background:var(--ui);backdrop-filter:blur(8px);padding:6px 12px;border-radius:999px;font-weight:600}
+.btnrow{position:fixed;bottom:0;left:0;right:0;display:flex;gap:10px;justify-content:center;padding:18px}
+.btn{border:none;border-radius:20px;background:#ffffff12;border:1px solid #ffffff22;color:#fff;box-shadow:0 8px 24px #0006}
+.btn:active{transform:translateY(2px)}
+.btn.small{width:80px;height:80px}
+.btn#jump{width:120px;height:120px}
+#overlay{position:fixed;inset:0;display:none;place-items:center;background:#0008;backdrop-filter:blur(4px)}
+#overlay .panel{background:#0b1224;padding:20px;border-radius:16px;width:min(92vw,480px);text-align:center}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="hud">
+  <div class="pill" id="score">Height: 0 m</div>
+  <div class="pill" id="fps">0 fps</div>
+</div>
+<div class="btnrow">
+  <button class="btn small" id="left">◀︎</button>
+  <button class="btn" id="jump">Jump</button>
+  <button class="btn small" id="right">▶︎</button>
+</div>
+<div id="overlay">
+  <div class="panel">
+    <h1>Only Up – Mobile</h1>
+    <p>Climb as high as you can. Don’t fall off!</p>
+    <button id="resume">Play</button>
+  </div>
+</div>
+<script>
+(() => {
+const canvas=document.getElementById('c'),ctx=canvas.getContext('2d');
+let DPR=Math.max(1,Math.min(2,window.devicePixelRatio||1));
+function resize(){canvas.width=innerWidth*DPR;canvas.height=innerHeight*DPR;canvas.style.width=innerWidth+'px';canvas.style.height=innerHeight+'px';ctx.setTransform(DPR,0,0,DPR,0,0);}resize();
+addEventListener('resize',resize);
+const GRAV=0.6,JUMP_V=-14,MOVE_ACCEL=0.7,AIR_ACCEL=0.35,MAX_VX=6.2,FRICTION=0.82;
+const world={platforms:[],highestY:0,camY:0,paused:true,gameOver:false};
+const player={x:200,y:0,w:28,h:40,vx:0,vy:0,onGround:false};
+function plat(x,y,w,h=14){world.platforms.push({x,y,w,h});if(y<world.highestY)world.highestY=y;}
+function generateUpTo(targetY){let topMost=world.platforms.reduce((m,p)=>Math.min(m,p.y),0);
+if(world.platforms.length===0){plat(-1000,60,innerWidth+2000,40);for(let i=0;i<8;i++)plat(innerWidth/2-60,0-i*60,120);topMost=-8*60;}
+let y=topMost;while(y>targetY){y-=120+Math.random()*70;const width=90+Math.random()*180;const x=Math.random()*(innerWidth-width);plat(x,y,width);}}
+function reset(){world.platforms=[];world.highestY=0;world.camY=0;world.gameOver=false;player.x=innerWidth/2;player.y=0;player.vx=0;player.vy=0;player.onGround=false;generateUpTo(-innerHeight*3);}
+reset();
+const keys={left:false,right:false,up:false};
+function bindTouch(id,key){const el=document.getElementById(id);const start=e=>{e.preventDefault();keys[key]=true;};const end=e=>{e.preventDefault();keys[key]=false;};el.addEventListener('touchstart',start,{passive:false});el.addEventListener('touchend',end,{passive:false});el.addEventListener('mousedown',start);window.addEventListener('mouseup',end);}
+bindTouch('left','left');bindTouch('right','right');bindTouch('jump','up');
+addEventListener('keydown',e=>{if(['ArrowLeft','a','A'].includes(e.key))keys.left=true;if(['ArrowRight','d','D'].includes(e.key))keys.right=true;if(['ArrowUp','w','W',' '].includes(e.key))keys.up=true;});
+addEventListener('keyup',e=>{if(['ArrowLeft','a','A'].includes(e.key))keys.left=false;if(['ArrowRight','d','D'].includes(e.key))keys.right=false;if(['ArrowUp','w','W',' '].includes(e.key))keys.up=false;});
+document.getElementById('resume').onclick=()=>{world.paused=false;document.getElementById('overlay').style.display='none';};
+function updateCamera(){const target=player.y-innerHeight*0.35;world.camY+=(target-world.camY)*0.08;if(world.camY>0)world.camY=0;}
+function step(){const accel=player.onGround?MOVE_ACCEL:AIR_ACCEL;
+if(keys.left)player.vx-=accel;if(keys.right)player.vx+=accel;
+if(!keys.left&&!keys.right&&player.onGround)player.vx*=FRICTION;
+player.vx=Math.max(-MAX_VX,Math.min(MAX_VX,player.vx));
+if(keys.up&&player.onGround){player.vy=JUMP_V;player.onGround=false;}
+player.vy+=GRAV;player.x+=player.vx;player.y+=player.vy;
+if(player.x<-40)player.x=innerWidth+40;if(player.x>innerWidth+40)player.x=-40;
+player.onGround=false;for(let p of world.platforms){if(player.vy>=0&&player.x+player.w/2>p.x&&player.x-player.w/2<p.x+p.w&&player.y+player.h/2>p.y&&player.y+player.h/2<p.y+p.h+Math.max(10,player.vy)){player.y=p.y-player.h/2;player.vy=0;player.onGround=true;}}
+generateUpTo(world.camY-innerHeight*3);
+world.platforms=world.platforms.filter(p=>p.y<world.camY+innerHeight*2.2);
+world.highestY=Math.min(world.highestY,player.y);
+if(player.y>world.camY+innerHeight*0.9){world.gameOver=true;world.paused=true;document.getElementById('overlay').style.display='grid';}
+updateCamera();}
+function draw(){ctx.clearRect(0,0,innerWidth,innerHeight);
+ctx.fillStyle='#0b0f1a';ctx.fillRect(0,0,innerWidth,innerHeight);
+for(let p of world.platforms){const y=p.y-world.camY;if(y>innerHeight+80)continue;ctx.fillStyle='#5eead48f';ctx.fillRect(p.x,y,p.w,p.h);}
+const py=player.y-world.camY;ctx.fillStyle='#f0f4ff';ctx.fillRect(player.x-player.w/2,py-player.h/2,player.w,player.h);
+document.getElementById('score').textContent='Height: '+Math.max(0,Math.floor(-world.highestY))+' m';}
+function loop(){if(!world.paused)step();draw();requestAnimationFrame(loop);}
+loop();
+document.getElementById('overlay').style.display='grid';
+})();
+</script>
+</body>
+</html>
